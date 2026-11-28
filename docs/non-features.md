@@ -52,14 +52,14 @@ fault of its own. The startup probe's `failureThreshold` is derived from
 
 ## The config volume is not optional
 
-A missing config does not stop this server. It warns — at a level compiled out
-of the production image — applies defaults, and serves on every port with
-zero connections. A failed Secret mount would become an invisible outage.
+Since 0.2.0 the server refuses to start without its config file, or with one
+that names no `service.engine.data_dir`: a line on stderr and exit code 1.
+Before that a missing config did not stop it — it applied defaults and served
+on every port with zero connections, an invisible outage.
 
 Mounting with `optional: false` means the kubelet refuses to start the container
-at all, converting a silent misconfiguration into a visible one. This is
-prevention, not detection: the operator cannot observe the bad state, so it
-makes it unreachable.
+at all, so a failed Secret mount shows as a mount failure on the pod instead of
+a crash loop, and an older server image never reaches the silent state.
 
 ## The config is mounted as a directory, never via `subPath`
 

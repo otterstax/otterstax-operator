@@ -31,8 +31,8 @@ import (
 // and KEDA fail at the API server instead of silently splitting the workload.
 // Adding it later, if clustering ever lands, is backwards compatible.
 type OtterStaxServerSpec struct {
-	// Image is the OtterStax server image. Required: upstream publishes no
-	// image, so there is no defensible default to ship.
+	// Image is the OtterStax server image, ghcr.io/otterstax/otterstax:<version>.
+	// Required: which server version runs is the user's choice, so no default.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=511

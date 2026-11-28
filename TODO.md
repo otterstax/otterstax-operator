@@ -2,15 +2,13 @@
 
 Known gaps, in rough order of who hits them first.
 
-## No published images
+## No operator release, no e2e against a real server
 
-Upstream publishes no OtterStax server image, so the Quickstart only works with
-an image you build yourself, and CI never runs the operator against a real
-server — the live checks so far were done by hand on kind. The operator has no
-release either: no image on ghcr.io, no `dist/install.yaml`, no release
-workflow.
+The server image is published (`ghcr.io/otterstax/otterstax:0.2.0`), but CI
+never runs the operator against it — the live checks so far were done by hand
+on kind. The operator has no release either: no image on ghcr.io, no
+`dist/install.yaml`, no release workflow.
 
-- Publish a server image upstream, or build one in CI.
 - Add an e2e case that runs a real server and a federated query.
 - Add a release workflow that pushes the operator image and attaches
   `dist/install.yaml` (`make build-installer`).

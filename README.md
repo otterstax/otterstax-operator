@@ -40,7 +40,7 @@ kind: OtterStaxServer
 metadata:
   name: demo
 spec:
-  image: ghcr.io/otterstax/otterstax:<tag>   # required; see Limitations
+  image: ghcr.io/otterstax/otterstax:0.2.0   # required, no default
   connectionSelector:
     matchLabels:
       server: demo
@@ -103,8 +103,9 @@ and logs. Anything created with local DDL does not survive a restart.
 a second pod is a second divergent database, not a replica. `kubectl scale`,
 HPA and KEDA fail at the API server rather than silently splitting the workload.
 
-**No published server image yet.** `spec.image` is required and has no default
-because upstream publishes none.
+**`spec.image` has no default.** It is required: which server version runs is
+the user's choice. Published images are `ghcr.io/otterstax/otterstax:<version>`,
+`ghcr.io/otterstax/otterstax:0.2.0` being the first.
 
 ## Operating it
 

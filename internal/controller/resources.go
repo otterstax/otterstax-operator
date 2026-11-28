@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/strategicpatch"
 
 	v1alpha1 "github.com/otterstax/otterstax-operator/api/v1alpha1"
+	"github.com/otterstax/otterstax-operator/internal/render"
 )
 
 const (
@@ -70,13 +71,9 @@ const (
 	// dataVolumeName is the engine's emptyDir data directory.
 	dataVolumeName = "data"
 
-	// DataMountPath is where the engine writes.
-	//
-	// The path is not a choice. main.cpp hardcodes
-	// make_create_config("/tmp/test_collection_sql/base") and the process reads
-	// no environment variables at all, so this is the only place a volume can
-	// go. Making it configurable is a change to the server, tracked separately.
-	DataMountPath = "/tmp/test_collection_sql"
+	// DataMountPath is where the engine writes: the directory the rendered
+	// config names as service.engine.data_dir.
+	DataMountPath = render.DataDir
 
 	// ScratchMountPath covers the two S3 staging directories the server writes
 	// outside its data directory. They are an unbounded download cache with no
