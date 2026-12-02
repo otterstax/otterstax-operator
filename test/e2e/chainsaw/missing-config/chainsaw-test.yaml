@@ -1,9 +1,9 @@
 # Failure mode three, verified where it is actually decided: in the kubelet.
 #
-# A missing config does not stop this server. It warns — at a level compiled
-# out of the production image — applies defaults, serves on every port
-# with zero connections, and reports nothing. "The process is alive" is never
-# evidence of success here.
+# Before 0.2.0 a missing config did not stop this server: it applied defaults,
+# served on every port with zero connections, and reported nothing. Since 0.2.0
+# it exits with code 1, but "the process is alive" is still never evidence of
+# success for an older image.
 #
 # The operator's answer is not detection but prevention: the config volume is
 # mounted with optional=false, so the kubelet refuses to start the container at

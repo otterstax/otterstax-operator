@@ -231,8 +231,8 @@ spec:
                     && self.acknowledgeUnauthenticated)'
               image:
                 description: |-
-                  Image is the OtterStax server image. Required: upstream publishes no
-                  image, so there is no defensible default to ship.
+                  Image is the OtterStax server image, ghcr.io/otterstax/otterstax:<version>.
+                  Required: which server version runs is the user's choice, so no default.
                 maxLength: 511
                 minLength: 1
                 type: string

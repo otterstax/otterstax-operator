@@ -47,6 +47,11 @@ import (
 	v1alpha1 "github.com/otterstax/otterstax-operator/api/v1alpha1"
 )
 
+// DataDir is the engine's data directory: service.engine.data_dir in the
+// rendered config, and the path the controller mounts the data volume at. The
+// server has no default for it and refuses to start without one.
+const DataDir = "/otterstax/data"
+
 // Input is everything the rendered config depends on. Nothing else may
 // influence the output: no clock, no environment, no map iteration order.
 type Input struct {
@@ -169,6 +174,9 @@ func writeService(b *strings.Builder, s v1alpha1.ServiceSpec, r v1alpha1.Connect
 	b.WriteString("  connection_retry:\n")
 	fmt.Fprintf(b, "    max_attempts: %d\n", r.MaxAttempts)
 	fmt.Fprintf(b, "    delay_ms: %d\n", r.DelayMilliseconds)
+	// Required by the server: it refuses to start without a data directory.
+	b.WriteString("  engine:\n")
+	fmt.Fprintf(b, "    data_dir: %s\n", q(DataDir))
 	b.WriteString("\n")
 }
 

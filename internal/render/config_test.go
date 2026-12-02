@@ -112,7 +112,8 @@ func TestNoBareKeysEver(t *testing.T) {
 func isSectionKey(t string) bool {
 	switch t {
 	case "service:", "flight_sql:", "mysql:", "postgres:", "postgresql:",
-		"clickhouse:", "s3:", "connections:", "spark_connect:", "connection_retry:":
+		"clickhouse:", "s3:", "connections:", "spark_connect:", "connection_retry:",
+		"engine:":
 		return true
 	}
 	return false
@@ -286,6 +287,7 @@ func TestSparkConnectAndRetryAreRendered(t *testing.T) {
 	for _, want := range []string{
 		"  spark_connect:\n    port: 15003\n",
 		"  connection_retry:\n    max_attempts: 5\n    delay_ms: 2000\n",
+		"  engine:\n    data_dir: \"/otterstax/data\"\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)

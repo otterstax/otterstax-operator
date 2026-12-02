@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: otterstaxserver-sample
 spec:
-  image: ghcr.io/otterstax/otterstax:<tag>   # required; upstream publishes no image yet
+  image: ghcr.io/otterstax/otterstax:0.2.0   # required, no default
   connectionSelector:
     matchLabels:
       server: otterstaxserver-sample
