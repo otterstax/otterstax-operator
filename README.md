@@ -40,7 +40,7 @@ kind: OtterStaxServer
 metadata:
   name: demo
 spec:
-  image: ghcr.io/otterstax/otterstax:0.2.0   # required, no default
+  image: ghcr.io/otterstax/otterstax:0.3.0   # required, no default
   connectionSelector:
     matchLabels:
       server: demo

@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -266,6 +267,45 @@ var _ = Describe("Manager", Ordered, func() {
 				g.Expect(metricsOutput).To(ContainSubstring("< HTTP/1.1 200 OK"))
 			}
 			Eventually(verifyMetricsAvailable, 2*time.Minute).Should(Succeed())
+		})
+
+		// The sample's published server image, not a stand-in: the 0.3.0 image
+		// runs as uid 999 and exits when it cannot read its config. psql comes
+		// from the runner; port-forward bypasses the server's default-deny
+		// NetworkPolicy.
+		It("should serve SQL from the sample's real server image", func() {
+			const sample = "config/samples/v1alpha1_otterstaxserver.yaml"
+			const pod = "otterstaxserver-sample-0"
+
+			By("applying the sample OtterStaxServer")
+			cmd := exec.Command("kubectl", "apply", "-f", sample)
+			_, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to apply the sample")
+			defer func() {
+				_, _ = utils.Run(exec.Command("kubectl", "delete", "-f", sample, "--wait=false"))
+			}()
+
+			By("waiting for the server pod to be ready")
+			verifyServerReady := func(g Gomega) {
+				cmd := exec.Command("kubectl", "get", "pod", pod,
+					"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}")
+				output, err := utils.Run(cmd)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(output).To(Equal("True"), "server pod not ready")
+			}
+			Eventually(verifyServerReady, 5*time.Minute, 2*time.Second).Should(Succeed())
+
+			By("running SELECT 1 through a port-forward")
+			forward := exec.Command("kubectl", "port-forward", "pod/"+pod, "18817:8817")
+			Expect(forward.Start()).To(Succeed())
+			defer func() { _ = forward.Process.Kill() }()
+			verifySelect := func(g Gomega) {
+				cmd := exec.Command("psql", "postgresql://localhost:18817/local", "-Atc", "SELECT 1")
+				output, err := utils.Run(cmd)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.TrimSpace(output)).To(Equal("1"))
+			}
+			Eventually(verifySelect, time.Minute, 2*time.Second).Should(Succeed())
 		})
 
 		// +kubebuilder:scaffold:e2e-webhooks-checks
