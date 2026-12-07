@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -268,9 +269,150 @@ var _ = Describe("Manager", Ordered, func() {
 			Eventually(verifyMetricsAvailable, 2*time.Minute).Should(Succeed())
 		})
 
+		// The sample's published server image, not a stand-in: the 0.3.0 image
+		// runs as uid 999 and exits when it cannot read its config. A PostgreSQL
+		// backend and its OtterStaxConnection come first, so the server discovers
+		// the backend's table at startup. psql comes from the runner; port-forward
+		// bypasses the server's default-deny NetworkPolicy, and the server reaches
+		// the backend through the egress the connection opens.
+		It("should serve federated SQL from the sample's real server image", func() {
+			const sample = "config/samples/v1alpha1_otterstaxserver.yaml"
+			const pod = "otterstaxserver-sample-0"
+			const url = "postgresql://localhost:18817/local"
+
+			By("starting a PostgreSQL backend and its OtterStaxConnection")
+			cmd := exec.Command("kubectl", "apply", "-f", "-")
+			cmd.Stdin = strings.NewReader(backendManifest)
+			_, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to apply the backend")
+			defer func() {
+				cmd := exec.Command("kubectl", "delete", "-f", "-", "--wait=false")
+				cmd.Stdin = strings.NewReader(backendManifest)
+				_, _ = utils.Run(cmd)
+			}()
+			cmd = exec.Command("kubectl", "wait", "--for=condition=Ready", "pod/pg-backend", "--timeout=5m")
+			_, err = utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "PostgreSQL backend not ready")
+
+			By("applying the sample OtterStaxServer")
+			cmd = exec.Command("kubectl", "apply", "-f", sample)
+			_, err = utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to apply the sample")
+			defer func() {
+				_, _ = utils.Run(exec.Command("kubectl", "delete", "-f", sample, "--wait=false"))
+			}()
+
+			By("waiting for the server pod to be ready")
+			verifyServerReady := func(g Gomega) {
+				cmd := exec.Command("kubectl", "get", "pod", pod,
+					"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}")
+				output, err := utils.Run(cmd)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(output).To(Equal("True"), "server pod not ready")
+			}
+			Eventually(verifyServerReady, 5*time.Minute, 2*time.Second).Should(Succeed())
+
+			By("running SELECT 1 through a port-forward")
+			forward := exec.Command("kubectl", "port-forward", "pod/"+pod, "18817:8817")
+			Expect(forward.Start()).To(Succeed())
+			defer func() { _ = forward.Process.Kill() }()
+			verifySelect := func(g Gomega) {
+				output, err := utils.Run(exec.Command("psql", url, "-Atc", "SELECT 1"))
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.TrimSpace(output)).To(Equal("1"))
+			}
+			Eventually(verifySelect, time.Minute, 2*time.Second).Should(Succeed())
+
+			By("reading the backend's table")
+			Expect(psql(url, "SELECT count(*) FROM pg.shop.customers")).To(Equal("3"))
+
+			By("joining the backend's table with a local one")
+			psql(url, "CREATE TABLE local.public.e2e_countries (code text, name text)")
+			defer func() { _, _ = utils.Run(exec.Command("psql", url, "-Atc", "DROP TABLE local.public.e2e_countries")) }()
+			psql(url, "INSERT INTO local.public.e2e_countries VALUES ('DE', 'Germany'), ('FR', 'France')")
+			Expect(psql(url, `SELECT count(*) FROM pg.shop.customers c
+				JOIN local.public.e2e_countries r ON r.code = c.country WHERE r.name = 'Germany'`)).To(Equal("2"))
+		})
+
 		// +kubebuilder:scaffold:e2e-webhooks-checks
 	})
 })
+
+// backendManifest is the PostgreSQL backend of the real-server case, with the
+// OtterStaxConnection the sample server selects. Its table is seeded at first
+// start, before the pod is ready.
+const backendManifest = `
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pg-backend-init
+data:
+  init.sql: |
+    CREATE SCHEMA shop;
+    CREATE TABLE shop.customers (customer_id int PRIMARY KEY, name text, country text);
+    INSERT INTO shop.customers VALUES (1, 'Ann', 'DE'), (2, 'Bob', 'FR'), (3, 'Eve', 'DE');
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pg-backend
+  labels:
+    app: pg-backend
+spec:
+  containers:
+    - name: postgres
+      image: postgres:15
+      env:
+        - { name: POSTGRES_USER, value: demo }
+        - { name: POSTGRES_PASSWORD, value: demo }
+        - { name: POSTGRES_DB, value: shop }
+      ports:
+        - containerPort: 5432
+      readinessProbe:
+        exec:
+          command: ["pg_isready", "-h", "127.0.0.1", "-U", "demo", "-d", "shop"]
+        periodSeconds: 2
+      volumeMounts:
+        - { name: init, mountPath: /docker-entrypoint-initdb.d }
+  volumes:
+    - name: init
+      configMap:
+        name: pg-backend-init
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-backend
+spec:
+  selector:
+    app: pg-backend
+  ports:
+    - port: 5432
+---
+apiVersion: otterstax.com/v1alpha1
+kind: OtterStaxConnection
+metadata:
+  name: e2e-pg
+  labels:
+    server: otterstaxserver-sample
+spec:
+  alias: pg
+  postgresql:
+    host: pg-backend
+    port: 5432
+    username: demo
+    password: demo
+    database: shop
+    schema: shop
+`
+
+// psql runs one statement against url and returns its unaligned output.
+func psql(url, sql string) string {
+	GinkgoHelper()
+	output, err := utils.Run(exec.Command("psql", url, "-Atc", sql))
+	Expect(err).NotTo(HaveOccurred())
+	return strings.TrimSpace(output)
+}
 
 // serviceAccountToken returns a token for the specified service account in the given namespace.
 // It uses the Kubernetes TokenRequest API to generate a token by directly sending a request

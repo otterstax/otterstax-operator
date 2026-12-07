@@ -2,14 +2,14 @@
 
 Known gaps, in rough order of who hits them first.
 
-## No operator release, no e2e against a real server
+## No operator release
 
-The server image is published (`ghcr.io/otterstax/otterstax:0.2.0`), but CI
-never runs the operator against it — the live checks so far were done by hand
-on kind. The operator has no release either: no image on ghcr.io, no
-`dist/install.yaml`, no release workflow.
+The server image is published (`ghcr.io/otterstax/otterstax:0.3.0`), and the
+e2e suite runs the sample against it with one PostgreSQL backend: a read of
+the backend and a join with a local table. The operator
+has no release: no image on ghcr.io, no `dist/install.yaml`, no release
+workflow.
 
-- Add an e2e case that runs a real server and a federated query.
 - Add a release workflow that pushes the operator image and attaches
   `dist/install.yaml` (`make build-installer`).
 

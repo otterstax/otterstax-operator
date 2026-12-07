@@ -229,6 +229,9 @@ func BuildStatefulSet(server *v1alpha1.OtterStaxServer, hash string) (*appsv1.St
 			Annotations: podAnnotations(server, hash),
 		},
 		Spec: corev1.PodSpec{
+			// Since 0.3.0 the server image runs as otterstax (uid/gid 999); the
+			// group lets it read the config Secret, whose files are root's.
+			SecurityContext:               &corev1.PodSecurityContext{FSGroup: ptr(int64(999))},
 			TerminationGracePeriodSeconds: &grace,
 			ImagePullSecrets:              server.Spec.ImagePullSecrets,
 			Containers:                    []corev1.Container{container},

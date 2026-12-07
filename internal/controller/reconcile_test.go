@@ -738,6 +738,20 @@ func TestContainerRunsTheServerBinary(t *testing.T) {
 	}
 }
 
+// TestPodCanReadTheConfig. The 0.3.0 server runs as uid/gid 999 and the config
+// Secret's files are root's 0400: without the fsGroup it cannot read its config
+// and exits. Found only against a real server image.
+func TestPodCanReadTheConfig(t *testing.T) {
+	h := newHarness(t)
+	h.server("cfg")
+	h.reconcile("cfg")
+
+	sc := h.statefulSet("cfg").Spec.Template.Spec.SecurityContext
+	if sc == nil || sc.FSGroup == nil || *sc.FSGroup != 999 {
+		t.Fatalf("pod must run with fsGroup 999, got %+v", sc)
+	}
+}
+
 // TestPodChangesReachTheServer. A crash changes the pod and nothing else: the
 // StatefulSet's ready count stays at zero, so without a pod watch Degraded keeps
 // saying "serving" for a container that has never started.
