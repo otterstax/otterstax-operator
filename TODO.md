@@ -2,17 +2,6 @@
 
 Known gaps, in rough order of who hits them first.
 
-## No operator release
-
-The server image is published (`ghcr.io/otterstax/otterstax:0.3.0`), and the
-e2e suite runs the sample against it with one PostgreSQL backend: a read of
-the backend and a join with a local table. The operator
-has no release: no image on ghcr.io, no `dist/install.yaml`, no release
-workflow.
-
-- Add a release workflow that pushes the operator image and attaches
-  `dist/install.yaml` (`make build-installer`).
-
 ## Kafka sources are blocked by the egress policy
 
 Kafka sources are created by SQL at runtime, not by an `OtterStaxConnection`, so
