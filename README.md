@@ -22,7 +22,14 @@ collection — is bookkeeping around those two.
 
 ## Install
 
-There is no release yet. Build and deploy from source:
+```sh
+kubectl apply -f https://github.com/otterstax/otterstax-operator/releases/latest/download/install.yaml
+```
+
+Each release (`vX.Y.Z`) publishes the manager image
+`ghcr.io/otterstax/otterstax-operator:X.Y.Z` (linux/amd64) and an
+`install.yaml` that deploys it; a specific one is
+`releases/download/vX.Y.Z/install.yaml`. From source instead:
 
 ```sh
 make docker-build docker-push IMG=<registry>/otterstax-operator:<tag>
