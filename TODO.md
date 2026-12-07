@@ -6,7 +6,7 @@ Known gaps, in rough order of who hits them first.
 
 The server image is published (`ghcr.io/otterstax/otterstax:0.3.0`), and the
 e2e suite runs the sample against it with one PostgreSQL backend: a read of
-the backend, a join with a local table and otterstax-mcp's tools. The operator
+the backend and a join with a local table. The operator
 has no release: no image on ghcr.io, no `dist/install.yaml`, no release
 workflow.
 

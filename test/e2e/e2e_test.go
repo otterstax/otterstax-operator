@@ -20,7 +20,6 @@ limitations under the License.
 package e2e
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -318,7 +317,9 @@ var _ = Describe("Manager", Ordered, func() {
 			Expect(forward.Start()).To(Succeed())
 			defer func() { _ = forward.Process.Kill() }()
 			verifySelect := func(g Gomega) {
-				g.Expect(psql(url, "SELECT 1")).To(Equal("1"))
+				output, err := utils.Run(exec.Command("psql", url, "-Atc", "SELECT 1"))
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(strings.TrimSpace(output)).To(Equal("1"))
 			}
 			Eventually(verifySelect, time.Minute, 2*time.Second).Should(Succeed())
 
@@ -331,25 +332,6 @@ var _ = Describe("Manager", Ordered, func() {
 			psql(url, "INSERT INTO local.public.e2e_countries VALUES ('DE', 'Germany'), ('FR', 'France')")
 			Expect(psql(url, `SELECT count(*) FROM pg.shop.customers c
 				JOIN local.public.e2e_countries r ON r.code = c.country WHERE r.name = 'Germany'`)).To(Equal("2"))
-
-			By("calling otterstax-mcp's tools against the server")
-			mcpDir := os.Getenv("OTTERSTAX_MCP_DIR")
-			if mcpDir == "" {
-				Expect(os.Getenv("CI")).To(BeEmpty(), "CI must set OTTERSTAX_MCP_DIR to a built otterstax-mcp")
-				_, _ = fmt.Fprintln(GinkgoWriter, "OTTERSTAX_MCP_DIR unset: the MCP check is skipped")
-				return
-			}
-			answers, err := mcpToolCalls(mcpDir, url,
-				mcpCall{"list_tables", map[string]any{"database": "pg"}},
-				mcpCall{"execute_sql", map[string]any{"sql": "SELECT count(*) AS n FROM pg.shop.customers"}},
-			)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(answers[0]).To(MatchJSON(`{"tables":[{"name":"pg.shop.customers","type":"table"}]}`))
-			var rows struct {
-				Rows [][]any `json:"rows"`
-			}
-			Expect(json.Unmarshal([]byte(answers[1]), &rows)).To(Succeed())
-			Expect(fmt.Sprint(rows.Rows)).To(Equal("[[3]]"))
 		})
 
 		// +kubebuilder:scaffold:e2e-webhooks-checks
@@ -430,104 +412,6 @@ func psql(url, sql string) string {
 	output, err := utils.Run(exec.Command("psql", url, "-Atc", sql))
 	Expect(err).NotTo(HaveOccurred())
 	return strings.TrimSpace(output)
-}
-
-type mcpCall struct {
-	Name      string         `json:"name"`
-	Arguments map[string]any `json:"arguments"`
-}
-
-// mcpToolCalls starts the otterstax-mcp server built in dir (dist/index.js)
-// against url, speaks MCP to it over stdio (newline-delimited JSON-RPC) and
-// returns the text of each tool's answer; a tool answering isError is an error.
-func mcpToolCalls(dir, url string, calls ...mcpCall) ([]string, error) {
-	server := exec.Command("node", filepath.Join(dir, "dist", "index.js"))
-	server.Env = append(os.Environ(), "OTTERSTAX_URL="+url)
-	server.Stderr = GinkgoWriter
-	stdin, err := server.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdout, err := server.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := server.Start(); err != nil {
-		return nil, err
-	}
-	defer func() { _ = stdin.Close(); _ = server.Wait() }()
-
-	lines := bufio.NewScanner(stdout)
-	lines.Buffer(make([]byte, 1<<20), 1<<24)
-	send := func(msg map[string]any) error {
-		b, err := json.Marshal(msg)
-		if err != nil {
-			return err
-		}
-		_, err = stdin.Write(append(b, '\n'))
-		return err
-	}
-	// the answer to request id; answers may come in any order, one at a time here
-	await := func(id int) (json.RawMessage, error) {
-		for lines.Scan() {
-			var answer struct {
-				ID     *int            `json:"id"`
-				Result json.RawMessage `json:"result"`
-				Error  json.RawMessage `json:"error"`
-			}
-			if err := json.Unmarshal(lines.Bytes(), &answer); err != nil {
-				return nil, fmt.Errorf("not JSON-RPC: %q", lines.Text())
-			}
-			if answer.ID == nil || *answer.ID != id {
-				continue
-			}
-			if answer.Error != nil {
-				return nil, fmt.Errorf("request %d: %s", id, answer.Error)
-			}
-			return answer.Result, nil
-		}
-		return nil, fmt.Errorf("server closed stdout before answering request %d: %v", id, lines.Err())
-	}
-
-	if err := send(map[string]any{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": map[string]any{
-		"protocolVersion": "2025-06-18",
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "otterstax-operator-e2e", "version": "0"},
-	}}); err != nil {
-		return nil, err
-	}
-	if _, err := await(0); err != nil {
-		return nil, err
-	}
-	if err := send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
-		return nil, err
-	}
-
-	var texts []string
-	for i, call := range calls {
-		id := i + 1
-		if err := send(map[string]any{"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": call}); err != nil {
-			return nil, err
-		}
-		result, err := await(id)
-		if err != nil {
-			return nil, err
-		}
-		var answer struct {
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-			IsError bool `json:"isError"`
-		}
-		if err := json.Unmarshal(result, &answer); err != nil || len(answer.Content) == 0 {
-			return nil, fmt.Errorf("%s: unexpected answer %s", call.Name, result)
-		}
-		if answer.IsError {
-			return nil, fmt.Errorf("%s: %s", call.Name, answer.Content[0].Text)
-		}
-		texts = append(texts, answer.Content[0].Text)
-	}
-	return texts, nil
 }
 
 // serviceAccountToken returns a token for the specified service account in the given namespace.

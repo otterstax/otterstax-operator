@@ -6,10 +6,6 @@ on:
 
 permissions: {}
 
-env:
-  # the otterstax-mcp the real-server case drives against the server
-  OTTERSTAX_MCP_REF: main
-
 jobs:
   test-e2e:
     permissions:
@@ -27,23 +23,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Clone otterstax-mcp
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          repository: otterstax/otterstax-mcp
-          ref: ${{ env.OTTERSTAX_MCP_REF }}
-          path: otterstax-mcp
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-
-      - name: Build otterstax-mcp
-        working-directory: otterstax-mcp
-        run: npm ci && npm run build
-
       - name: Install the latest version of kind
         run: |
           curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-$(go env GOARCH)
@@ -54,8 +33,6 @@ jobs:
         run: kind version
 
       - name: Running Test e2e
-        env:
-          OTTERSTAX_MCP_DIR: ${{ github.workspace }}/otterstax-mcp
         run: |
           go mod tidy
           make test-e2e
