@@ -8,7 +8,7 @@ permissions: {}
 
 env:
   # the otterstax-mcp the real-server case drives against the server
-  OTTERSTAX_MCP_REF: fix/server-0.3.0  # main once otterstax-mcp#1 is merged
+  OTTERSTAX_MCP_REF: main
 
 jobs:
   test-e2e:
